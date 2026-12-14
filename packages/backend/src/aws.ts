@@ -50,14 +50,21 @@ export class LambdaInvoker implements Invoker {
   }
 }
 
-const cache = new Map<string, string>();
-/** A secret from SSM Parameter Store (SecureString), read once per warm Lambda. */
-export async function readSecret(name: string, client = new SSMClient({})): Promise<string> {
+/** A key replaced in the GUI reaches a warm runner within this long. */
+const SECRET_TTL_MS = 5 * 60_000;
+const cache = new Map<string, { value: string; at: number }>();
+
+/** A secret from SSM Parameter Store (SecureString), kept for a few minutes per warm Lambda. */
+export async function readSecret(name: string, client = new SSMClient({}), now = Date.now()): Promise<string> {
   const hit = cache.get(name);
-  if (hit) return hit;
+  if (hit && now - hit.at < SECRET_TTL_MS) return hit.value;
   const r = await client.send(new GetParameterCommand({ Name: name, WithDecryption: true }));
   const value = r.Parameter?.Value ?? "";
   if (!value) throw new Error(`SSM parameter ${name} is empty`);
-  cache.set(name, value);
+  cache.set(name, { value, at: now });
   return value;
+}
+
+export function forgetSecret(name: string) {
+  cache.delete(name);
 }

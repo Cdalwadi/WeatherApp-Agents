@@ -144,11 +144,17 @@ export class MarketingStack extends Stack {
         TABLE_NAME: table.tableName,
         RUNNER_FUNCTION: runner.functionName,
         INGEST_KEY_PARAM: `/${SSM_PREFIX}/ingest-key`,
+        ANTHROPIC_KEY_PARAM: `/${SSM_PREFIX}/anthropic-api-key`,
       },
     });
     table.grantReadWriteData(api);
     runner.grantInvoke(api);
     api.addToRolePolicy(new iam.PolicyStatement({ actions: ["ssm:GetParameter"], resources: [secretsArn] }));
+    // The GUI can replace the Claude key. Write access is to that one parameter, not the prefix.
+    api.addToRolePolicy(new iam.PolicyStatement({
+      actions: ["ssm:PutParameter"],
+      resources: [`arn:aws:ssm:${region}:${account}:parameter/${SSM_PREFIX}/anthropic-api-key`],
+    }));
     api.addToRolePolicy(new iam.PolicyStatement({
       actions: ["scheduler:GetSchedule", "scheduler:UpdateSchedule"],
       resources: [`arn:aws:scheduler:${region}:${account}:schedule/default/wpm-*`],

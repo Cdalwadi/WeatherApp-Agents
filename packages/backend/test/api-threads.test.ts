@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApiHandler, type ApiEvent } from "../src/api.js";
 import { MemoryStore } from "../src/store.js";
-import { makeRedditContent, redditReply } from "./helpers.js";
+import { makeRedditContent, redditReply, fakeKeys } from "./helpers.js";
 
 const NOW = new Date("2026-12-14T14:00:00Z");
 const url = "https://www.reddit.com/r/weather/comments/abc123/what_app_do_you_use/";
@@ -10,7 +10,7 @@ const good = { url, excerpt: "Which weather app has wind alerts? Thanks u/helper
 function setup() {
   const store = new MemoryStore();
   const handler = createApiHandler({
-    store, content: makeRedditContent(), now: () => NOW, ingestKey: async () => "secret-key",
+    store, content: makeRedditContent(), now: () => NOW, ingestKey: async () => "secret-key", anthropicKeys: fakeKeys(),
     scheduler: { async getState() { return undefined; }, async update() {} },
     invoker: { async runNow() {} },
   });

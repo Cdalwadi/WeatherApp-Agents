@@ -21,6 +21,7 @@ export interface Subreddit {
   name: string; mention: "never" | "when-asked" | "when-relevant"; links: boolean; checkedOn: string | null; notes: string;
   verified: boolean; trustedUntil: string | null;
 }
+export interface KeyStatus { configured: boolean; lastModified: string | null }
 export interface Run {
   id: string; agent: string; trigger: string; status: "ok" | "skipped" | "blocked" | "failed"; startedAt: string; finishedAt: string;
   model: string; message: string; costUsd: number; draftIds: string[]; log?: string[];
@@ -68,5 +69,8 @@ export const api = {
   runs: () => call<{ runs: Run[] }>("GET", "/runs").then((r) => r.runs),
   run: (id: string) => call<{ run: Run }>("GET", `/runs/${id}`).then((r) => r.run),
   spend: () => call<Spend>("GET", "/spend"),
+  keyStatus: () => call<KeyStatus>("GET", "/settings/anthropic-key"),
+  testKey: () => call<{ ok: boolean; message: string }>("POST", "/settings/anthropic-key/test", {}),
+  saveKey: (key: string) => call<KeyStatus & { saved: boolean }>("PUT", "/settings/anthropic-key", { key }),
   updateSettings: (patch: { killSwitch?: boolean; monthlyCapUsd?: number }) => call("PUT", "/settings", patch),
 };

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApiHandler, type ApiEvent, type Invoker, type Scheduler } from "../src/api.js";
 import { MemoryStore } from "../src/store.js";
-import { makeContent } from "./helpers.js";
+import { makeContent, fakeKeys } from "./helpers.js";
 
 const NOW = new Date("2026-12-14T14:00:00Z");
 
@@ -14,7 +14,7 @@ function setup() {
   };
   const started: unknown[] = [];
   const invoker: Invoker = { async runNow(agent, inputs) { started.push({ agent, inputs }); } };
-  const handler = createApiHandler({ store, content: makeContent(), scheduler, invoker, ingestKey: async () => "secret-key", now: () => NOW });
+  const handler = createApiHandler({ store, content: makeContent(), scheduler, invoker, ingestKey: async () => "secret-key", anthropicKeys: fakeKeys(), now: () => NOW });
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}, query: Record<string, string> = {}) => {
     const event: ApiEvent = { rawPath: path, requestContext: { http: { method } }, body: body ? JSON.stringify(body) : undefined, headers, queryStringParameters: query };
     const r = await handler(event);
@@ -91,7 +91,7 @@ describe("API", () => {
 
   it("answers 404 for unknown routes and never leaks an internal error", async () => {
     expect((await t.call("GET", "/nothing")).status).toBe(404);
-    const broken = createApiHandler({ store: { listDrafts: async () => { throw new Error("secret detail"); } } as never, content: makeContent(), scheduler: {} as never, invoker: {} as never, ingestKey: async () => "k" });
+    const broken = createApiHandler({ store: { listDrafts: async () => { throw new Error("secret detail"); } } as never, content: makeContent(), scheduler: {} as never, invoker: {} as never, ingestKey: async () => "k", anthropicKeys: fakeKeys() });
     const r = await broken({ rawPath: "/drafts", requestContext: { http: { method: "GET" } } });
     expect(r.statusCode).toBe(500);
     expect(r.body).not.toContain("secret detail");

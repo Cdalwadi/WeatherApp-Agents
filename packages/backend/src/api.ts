@@ -2,6 +2,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Content, assertSafeName, effectiveConfig } from "./content.js";
 import type { AgentConfig } from "./types.js";
 import { InputError, sanitizeInputs } from "./inputs.js";
+import { KeyError, type AnthropicKeys } from "./keys.js";
 import { ThreadError, effectiveRule, effectiveRules, guardrailForDraft, loadRules, newThread, sanitizeRules } from "./reddit.js";
 import { saveDraft } from "./runner.js";
 import { monthKey, type Store } from "./store.js";
@@ -24,6 +25,8 @@ export interface ApiDeps {
   invoker: Invoker;
   /** The key the local CLI sends to publish a draft. */
   ingestKey: () => Promise<string>;
+  /** The Claude API key the runner uses: tested and replaced from the GUI, never read back out. */
+  anthropicKeys: AnthropicKeys;
   now?: () => Date;
 }
 
@@ -134,7 +137,20 @@ export function createApiHandler(deps: ApiDeps) {
       const [spend, settings] = await Promise.all([deps.store.getSpend(month), deps.store.getSettings()]);
       return { month, ...spend, capUsd: settings.monthlyCapUsd, killSwitch: settings.killSwitch };
     }
-    if (a === "settings" && method === "PUT") {
+    if (a === "settings" && b === "anthropic-key") {
+      if (!c && method === "GET") return deps.anthropicKeys.status();
+      if (c === "test" && method === "POST") return deps.anthropicKeys.verifyStored();
+      if (!c && method === "PUT") {
+        try {
+          await deps.anthropicKeys.verifyAndSave(body?.key);
+        } catch (e) {
+          if (e instanceof KeyError) throw new HttpError(e.status, e.message);
+          throw e;
+        }
+        return { ...(await deps.anthropicKeys.status()), saved: true };
+      }
+    }
+    if (a === "settings" && !b && method === "PUT") {
       const current = await deps.store.getSettings();
       const next = { ...DEFAULT_SETTINGS, ...current };
       if (body?.killSwitch !== undefined) next.killSwitch = body.killSwitch === true;

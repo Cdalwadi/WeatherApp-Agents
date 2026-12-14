@@ -83,3 +83,15 @@ export const redditReply = (mention = true) =>
   `---\nagent: reddit-reply\nplatform: reddit\nsubreddit: weather\nstatus: draft\n---\n\n## Why this thread\nThey asked for an app.\n\n## Reply\n${
     mention ? "Wind alerts you set yourself help on days like that. I make WeatherPoint, so I'm biased, but it lets you pick the gust speed." : "Check the gust forecast and set a threshold you care about."
   }\n\n## Claims check\n| a | b |\n`;
+
+/** A stand-in for the Claude key store: records what the API asked of it and never holds a real key. */
+export function fakeKeys(over: Partial<import("../src/keys.js").AnthropicKeys> = {}): import("../src/keys.js").AnthropicKeys & { saved: string[] } {
+  const saved: string[] = [];
+  return {
+    saved,
+    async status() { return { configured: saved.length > 0, lastModified: saved.length ? "2026-12-14T15:00:00.000Z" : null }; },
+    async verifyStored() { return { ok: true, message: "The saved key works." }; },
+    async verifyAndSave(key: string) { saved.push(key); },
+    ...over,
+  };
+}

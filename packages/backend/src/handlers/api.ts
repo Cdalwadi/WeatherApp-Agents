@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { createApiHandler } from "../api.js";
 import { EventBridgeScheduler, LambdaInvoker, readSecret } from "../aws.js";
 import { Content } from "../content.js";
+import { SsmAnthropicKeys } from "../keys.js";
 import { DynamoStore } from "../store.js";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -18,4 +19,5 @@ export const handler = createApiHandler({
   scheduler: new EventBridgeScheduler(),
   invoker: new LambdaInvoker(env("RUNNER_FUNCTION")),
   ingestKey: () => readSecret(env("INGEST_KEY_PARAM")),
+  anthropicKeys: new SsmAnthropicKeys(env("ANTHROPIC_KEY_PARAM")),
 });

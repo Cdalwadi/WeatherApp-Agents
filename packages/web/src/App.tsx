@@ -5,11 +5,12 @@ import { Agents } from "./pages/Agents";
 import { Inbox } from "./pages/Inbox";
 import { Overview } from "./pages/Overview";
 import { Runs } from "./pages/Runs";
+import { Settings } from "./pages/Settings";
 import { Threads } from "./pages/Threads";
 import { SpendPage } from "./pages/Spend";
 import { Subreddits } from "./pages/Subreddits";
 
-const TABS = ["overview", "inbox", "threads", "subreddits", "agents", "runs", "spend"] as const;
+const TABS = ["overview", "inbox", "threads", "subreddits", "agents", "runs", "spend", "settings"] as const;
 type Tab = (typeof TABS)[number];
 
 function tabFromHash(): Tab {
@@ -53,6 +54,7 @@ export function App() {
         {tab === "agents" && <Agents />}
         {tab === "runs" && <Runs />}
         {tab === "spend" && <SpendPage />}
+        {tab === "settings" && <Settings />}
       </main>
     </>
   );

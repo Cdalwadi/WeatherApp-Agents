@@ -5,7 +5,7 @@ import { InputError, sanitizeInputs } from "../src/inputs.js";
 import { runAgent } from "../src/runner.js";
 import { MemoryStore } from "../src/store.js";
 import type { Thread } from "../src/types.js";
-import { fakeClient, makeContent, makeRedditContent, message, redditReply, text } from "./helpers.js";
+import { fakeClient, makeContent, makeRedditContent, message, redditReply, text, fakeKeys } from "./helpers.js";
 
 const NOW = new Date("2026-12-14T14:00:00Z");
 
@@ -13,7 +13,7 @@ function setup(content = makeRedditContent()) {
   const store = new MemoryStore();
   const started: { agent: string; inputs: Record<string, unknown> }[] = [];
   const handler = createApiHandler({
-    store, content, now: () => NOW, ingestKey: async () => "k",
+    store, content, now: () => NOW, ingestKey: async () => "k", anthropicKeys: fakeKeys(),
     scheduler: { async getState() { return undefined; }, async update() {} },
     invoker: { async runNow(agent, inputs) { started.push({ agent, inputs }); } },
   });

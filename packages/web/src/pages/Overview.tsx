@@ -4,8 +4,8 @@ import { threadLink, usd, when } from "../format";
 import { useLoad } from "../useLoad";
 
 async function loadAll() {
-  const [agents, drafts, threads, spend] = await Promise.all([api.agents(), api.drafts(), api.threads(), api.spend()]);
-  return { agents, drafts, threads, spend };
+  const [agents, drafts, threads, spend, key] = await Promise.all([api.agents(), api.drafts(), api.threads(), api.spend(), api.keyStatus()]);
+  return { agents, drafts, threads, spend, key };
 }
 
 export function Overview() {
@@ -36,6 +36,7 @@ export function Overview() {
   return (
     <div>
       <h2>Overview <button className="link" onClick={() => void reload()}>Refresh</button></h2>
+      {!data.key.configured && <p className="warn"><strong>No Claude API key is saved.</strong> Agents cannot run until you add one in <a href="#settings">Settings</a>.</p>}
       {data.spend.killSwitch && <p className="warn"><strong>Kill switch is ON.</strong> No agent will call a model until you turn it off on the Spend page.</p>}
       <div className="stats">
         <a className="stat" href="#inbox"><span className="big">{waiting.length}</span><span>drafts to review</span></a>
