@@ -2,7 +2,7 @@ import { GetParameterCommand, PutParameterCommand } from "@aws-sdk/client-ssm";
 import { describe, expect, it } from "vitest";
 import { createApiHandler, type ApiEvent } from "../src/api.js";
 import { forgetSecret, readSecret } from "../src/aws.js";
-import { KeyError, SsmAnthropicKeys, cleanKey } from "../src/keys.js";
+import { KeyError, SsmAnthropicKeys, cleanKey, describeApiError, makeCheck } from "../src/keys.js";
 import { MemoryStore } from "../src/store.js";
 import { fakeKeys, makeContent } from "./helpers.js";
 
@@ -36,6 +36,31 @@ describe("cleanKey", () => {
   });
   it("never puts the key in its error message", () => {
     try { cleanKey("sk-ant-bad key with spaces secret"); } catch (e) { expect((e as Error).message).not.toContain("secret"); }
+  });
+});
+
+describe("the Anthropic check", () => {
+  const failing = (e: unknown) => makeCheck(() => ({ models: { list: async () => { throw e; } } }));
+  const apiError = (status: number, type: string, message: string) => Object.assign(new Error("x"), { status, error: { error: { type, message } } });
+
+  it("passes a key Anthropic accepts, probing with the key it was given", async () => {
+    const seen: string[] = [];
+    await makeCheck((k) => { seen.push(k); return { models: { list: async () => ({}) } }; })(GOOD);
+    expect(seen).toEqual([GOOD]);
+  });
+  it("says what Anthropic said when it rejects the key, in a 400", async () => {
+    await expect(failing(apiError(401, "authentication_error", "invalid x-api-key"))(GOOD)).rejects.toMatchObject({
+      status: 400, message: "Anthropic rejected that key (HTTP 401, authentication_error, invalid x-api-key).",
+    });
+    await expect(failing(apiError(403, "permission_error", "no access"))(GOOD)).rejects.toMatchObject({ status: 400 });
+  });
+  it("calls any other failure a 502 'could not check', not a rejection", async () => {
+    await expect(failing(apiError(529, "overloaded_error", "Overloaded"))(GOOD)).rejects.toMatchObject({ status: 502 });
+    await expect(failing(new Error("socket hang up"))(GOOD)).rejects.toMatchObject({ status: 502 });
+  });
+  it("keeps the description short and copes with an empty error", () => {
+    expect(describeApiError(apiError(401, "authentication_error", "bad key")).length).toBeLessThanOrEqual(200);
+    expect(describeApiError(undefined)).toBe("");
   });
 });
 

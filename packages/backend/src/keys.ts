@@ -29,20 +29,34 @@ export function cleanKey(raw: unknown): string {
 
 export type KeyCheck = (key: string) => Promise<void>;
 
+/** What Anthropic said, in a few words: its status and error type and message. It never contains the key. */
+export function describeApiError(e: unknown): string {
+  const err = (e ?? {}) as { status?: number; error?: { error?: { type?: string; message?: string } } };
+  const parts = [err.status ? `HTTP ${err.status}` : "", err.error?.error?.type ?? "", err.error?.error?.message ?? ""].filter(Boolean);
+  return parts.join(", ").slice(0, 200);
+}
+
+/** The slice of the SDK the check uses, so a test can hand it a fake. */
+export interface KeyProbe { models: { list(p: { limit: number }): Promise<unknown> } }
+
 /**
- * Asks Anthropic whether the key can use the Messages API, with a token-count request (free, no model output). A 401 or 403
- * means the key is bad; anything else means we could not tell, which is not the same thing.
+ * Asks Anthropic whether the key is valid, by listing one model: free, no model output, and it does not depend on which models
+ * the key may use. A 401 or 403 means the key is bad; anything else means we could not tell, which is not the same thing.
  */
-export const checkWithAnthropic: KeyCheck = async (key) => {
-  const client = new Anthropic({ apiKey: key, maxRetries: 0, timeout: 15_000 });
-  try {
-    await client.messages.countTokens({ model: "claude-haiku-5-5", messages: [{ role: "user", content: "ping" }] });
-  } catch (e) {
-    const status = (e as { status?: number }).status;
-    if (status === 401 || status === 403) throw new KeyError(400, "Anthropic rejected that key (it may be revoked, mistyped, or from a workspace without access).");
-    throw new KeyError(502, `Could not check the key with Anthropic right now${status ? ` (HTTP ${status})` : ""}. Nothing was saved; try again in a minute.`);
-  }
-};
+export function makeCheck(probe: (key: string) => KeyProbe): KeyCheck {
+  return async (key) => {
+    try {
+      await probe(key).models.list({ limit: 1 });
+    } catch (e) {
+      const status = (e as { status?: number }).status;
+      const why = describeApiError(e);
+      if (status === 401 || status === 403) throw new KeyError(400, `Anthropic rejected that key${why ? ` (${why})` : ""}.`);
+      throw new KeyError(502, `Could not check the key with Anthropic right now${why ? ` (${why})` : ""}. Nothing was saved; try again in a minute.`);
+    }
+  };
+}
+
+export const checkWithAnthropic: KeyCheck = makeCheck((key) => new Anthropic({ apiKey: key, maxRetries: 0, timeout: 15_000 }));
 
 export class SsmAnthropicKeys implements AnthropicKeys {
   constructor(private name: string, private check: KeyCheck = checkWithAnthropic, private client = new SSMClient({})) {}
