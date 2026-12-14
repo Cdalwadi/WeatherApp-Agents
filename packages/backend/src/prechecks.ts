@@ -2,12 +2,27 @@
  * A precheck is plain code that runs before the model. It either says there is nothing to write about (the run is
  * skipped and costs nothing) or hands the agent a short factual summary to write from.
  */
+import type { Content } from "./content.js";
+import { pendingThreads } from "./reddit.js";
+import type { Store } from "./store.js";
+import type { AgentConfig, Thread } from "./types.js";
+
 export interface PrecheckResult {
   worthRunning: boolean;
   summary: string;
+  /** Reddit threads this run will decide on (set by the pending-threads check only). */
+  threads?: Thread[];
 }
 
-export type Precheck = (fetchFn: typeof fetch) => Promise<PrecheckResult>;
+export interface PrecheckContext {
+  fetchFn: typeof fetch;
+  store: Store;
+  content: Content;
+  now: () => Date;
+  cfg: AgentConfig;
+}
+
+export type Precheck = (ctx: PrecheckContext) => Promise<PrecheckResult>;
 
 /**
  * Weather events that match one of the app's alerts and that are not a tragedy in progress. Tornado, flash flood,
@@ -47,7 +62,7 @@ export function summarizeAlerts(features: NwsFeature[], minAlerts = 8): Precheck
   };
 }
 
-export const nwsNotable: Precheck = async (fetchFn) => {
+export const nwsNotable: Precheck = async ({ fetchFn }) => {
   const ua = process.env.NWS_USER_AGENT ?? "WeatherPointMarketing/1.0 (TRIEAS APPS & MEDIA LLC)";
   const url = "https://api.weather.gov/alerts/active?status=actual&message_type=alert";
   const res = await fetchFn(url, { headers: { "User-Agent": ua, Accept: "application/geo+json" } });
@@ -56,4 +71,4 @@ export const nwsNotable: Precheck = async (fetchFn) => {
   return summarizeAlerts(json.features ?? []);
 };
 
-export const PRECHECKS: Record<string, Precheck> = { "nws-notable": nwsNotable };
+export const PRECHECKS: Record<string, Precheck> = { "nws-notable": nwsNotable, "pending-threads": pendingThreads };

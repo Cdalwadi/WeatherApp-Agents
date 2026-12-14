@@ -36,7 +36,7 @@ export function Runs() {
       {open && (
         <article className="card">
           <h3>{open.agent} · {open.id}</h3>
-          <p className="meta">{open.model} · cache read {open.usage.cacheReadTokens} · cache write {open.usage.cacheWriteTokens} · drafts: {open.draftIds.join(", ") || "none"}</p>
+          <p className="meta">{open.model} · cache read {open.usage.cacheReadTokens} · cache write {open.usage.cacheWriteTokens} · drafts: {open.draftIds.length ? open.draftIds.map((id) => <span key={id}><a href={`#inbox/${encodeURIComponent(id)}`}>{id}</a>{" "}</span>) : "none"}</p>
           <pre>{(open.log ?? []).join("\n")}</pre>
         </article>
       )}

@@ -56,8 +56,12 @@ export function assertSafeName(name: string): void {
 /** The config the runner uses: the file in git with the GUI's operational settings laid over it. */
 export function effectiveConfig(base: AgentConfig, state: AgentState | undefined): AgentConfig {
   if (!state) return base;
+  // Only inputs the agent's own config already has can be overridden, so a saved value can never add one.
+  const inputs = { ...base.inputs };
+  for (const [k, v] of Object.entries(state.inputs ?? {})) if (k in base.inputs && k !== "files") inputs[k] = v;
   return {
     ...base,
+    inputs,
     enabled: state.enabled ?? base.enabled,
     schedule: state.schedule ?? base.schedule,
     model: state.model ?? base.model,

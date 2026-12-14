@@ -2,12 +2,15 @@ import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from "aws-
 import * as apigw from "aws-cdk-lib/aws-apigatewayv2";
 import { HttpJwtAuthorizer } from "aws-cdk-lib/aws-apigatewayv2-authorizers";
 import { HttpLambdaIntegration } from "aws-cdk-lib/aws-apigatewayv2-integrations";
+import * as acm from "aws-cdk-lib/aws-certificatemanager";
 import * as budgets from "aws-cdk-lib/aws-budgets";
 import * as cloudfront from "aws-cdk-lib/aws-cloudfront";
 import * as origins from "aws-cdk-lib/aws-cloudfront-origins";
 import * as cognito from "aws-cdk-lib/aws-cognito";
 import * as dynamodb from "aws-cdk-lib/aws-dynamodb";
 import * as iam from "aws-cdk-lib/aws-iam";
+import * as route53 from "aws-cdk-lib/aws-route53";
+import * as route53Targets from "aws-cdk-lib/aws-route53-targets";
 import { Architecture, Runtime } from "aws-cdk-lib/aws-lambda";
 import { NodejsFunction, OutputFormat, type BundlingOptions } from "aws-cdk-lib/aws-lambda-nodejs";
 import { LogGroup, RetentionDays } from "aws-cdk-lib/aws-logs";
@@ -25,6 +28,12 @@ const SSM_PREFIX = "weatherpoint-marketing";
 export interface MarketingStackProps extends StackProps {
   /** Where AWS Budgets writes when the month's bill passes 80% of the backstop. Optional. */
   alertEmail?: string;
+  /**
+   * A name for the site in a Route 53 zone of this account, for example weatherpointagents.trieasapps.com. The stack makes
+   * the certificate (validated through the same zone), the CloudFront alias and the A/AAAA records. Needs us-east-1, where
+   * CloudFront certificates must live. Omit to use the generated CloudFront address.
+   */
+  customDomain?: { domainName: string; hostedZoneId: string; hostedZoneName: string };
 }
 
 interface AgentFile {
@@ -49,6 +58,17 @@ export class MarketingStack extends Stack {
   constructor(scope: Construct, id: string, props: MarketingStackProps) {
     super(scope, id, props);
     const { account, region } = this;
+    const custom = props.customDomain;
+    if (custom && region !== "us-east-1") {
+      throw new Error(`A custom domain needs the stack in us-east-1 (CloudFront certificates live there); this one is in ${region}.`);
+    }
+    const zone = custom
+      ? route53.HostedZone.fromHostedZoneAttributes(this, "Zone", { hostedZoneId: custom.hostedZoneId, zoneName: custom.hostedZoneName })
+      : undefined;
+    // DNS validation through the same zone: CDK adds and later removes the validation record, no manual step.
+    const certificate = custom && zone
+      ? new acm.Certificate(this, "Certificate", { domainName: custom.domainName, validation: acm.CertificateValidation.fromDns(zone) })
+      : undefined;
 
     // ---------------------------------------------------------------- data
     const table = new dynamodb.Table(this, "Table", {
@@ -86,7 +106,7 @@ export class MarketingStack extends Stack {
           `cp -R ${inputDir}/agents ${outputDir}/content/agents`,
           `cp -R ${inputDir}/brand ${outputDir}/content/brand`,
           `cp ${inputDir}/product-facts.md ${inputDir}/performance.md ${outputDir}/content/`,
-          `cp ${inputDir}/queue/_TEMPLATE.md ${outputDir}/content/queue/`,
+          `cp ${inputDir}/queue/_TEMPLATE*.md ${outputDir}/content/queue/`,
         ],
       },
     };
@@ -177,6 +197,8 @@ export class MarketingStack extends Stack {
     });
     const distribution = new cloudfront.Distribution(this, "Site", {
       defaultRootObject: "index.html",
+      domainNames: custom ? [custom.domainName] : undefined,
+      certificate,
       priceClass: cloudfront.PriceClass.PRICE_CLASS_100,
       defaultBehavior: {
         origin: origins.S3BucketOrigin.withOriginAccessControl(siteBucket),
@@ -189,7 +211,13 @@ export class MarketingStack extends Stack {
         { httpStatus: 404, responseHttpStatus: 200, responsePagePath: "/index.html", ttl: Duration.seconds(0) },
       ],
     });
-    const siteUrl = `https://${distribution.distributionDomainName}`;
+    const generatedUrl = `https://${distribution.distributionDomainName}`;
+    const siteUrl = custom ? `https://${custom.domainName}` : generatedUrl;
+    if (custom && zone) {
+      const target = route53.RecordTarget.fromAlias(new route53Targets.CloudFrontTarget(distribution));
+      new route53.ARecord(this, "AliasRecordV4", { zone, recordName: custom.domainName, target });
+      new route53.AaaaRecord(this, "AliasRecordV6", { zone, recordName: custom.domainName, target });
+    }
 
     // ---------------------------------------------------------------- auth
     const pool = new cognito.UserPool(this, "Pool", {
@@ -209,8 +237,9 @@ export class MarketingStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [cognito.OAuthScope.OPENID, cognito.OAuthScope.EMAIL],
-        callbackUrls: [`${siteUrl}/`, "http://localhost:5173/"],
-        logoutUrls: [`${siteUrl}/`, "http://localhost:5173/"],
+        // The generated CloudFront address stays valid too, so a bookmark to it still signs in.
+        callbackUrls: [...new Set([`${siteUrl}/`, `${generatedUrl}/`]), "http://localhost:5173/"],
+        logoutUrls: [...new Set([`${siteUrl}/`, `${generatedUrl}/`]), "http://localhost:5173/"],
       },
       idTokenValidity: Duration.hours(8),
       accessTokenValidity: Duration.hours(8),
@@ -220,7 +249,7 @@ export class MarketingStack extends Stack {
     // ----------------------------------------------------------------- API
     const httpApi = new apigw.HttpApi(this, "HttpApi", {
       corsPreflight: {
-        allowOrigins: [siteUrl, "http://localhost:5173"],
+        allowOrigins: [...new Set([siteUrl, generatedUrl]), "http://localhost:5173"],
         allowMethods: [apigw.CorsHttpMethod.GET, apigw.CorsHttpMethod.PUT, apigw.CorsHttpMethod.POST],
         allowHeaders: ["authorization", "content-type"],
         maxAge: Duration.hours(1),
@@ -230,8 +259,10 @@ export class MarketingStack extends Stack {
     const authorizer = new HttpJwtAuthorizer("Jwt", `https://cognito-idp.${region}.amazonaws.com/${pool.userPoolId}`, {
       jwtAudience: [client.userPoolClientId],
     });
-    // The CLI publishes local drafts here with an API key (checked in the Lambda), so this one route has no JWT.
+    // The CLI publishes local drafts and hands in Reddit threads here with an API key (checked in the Lambda), so these
+    // two routes have no JWT.
     httpApi.addRoutes({ path: "/ingest/drafts", methods: [apigw.HttpMethod.POST], integration });
+    httpApi.addRoutes({ path: "/ingest/threads", methods: [apigw.HttpMethod.POST], integration });
     httpApi.addRoutes({
       path: "/{proxy+}",
       methods: [apigw.HttpMethod.GET, apigw.HttpMethod.PUT, apigw.HttpMethod.POST],
@@ -278,6 +309,7 @@ export class MarketingStack extends Stack {
     }
 
     new CfnOutput(this, "SiteUrl", { value: siteUrl });
+    new CfnOutput(this, "GeneratedSiteUrl", { value: generatedUrl });
     new CfnOutput(this, "ApiUrl", { value: httpApi.apiEndpoint });
     new CfnOutput(this, "UserPoolId", { value: pool.userPoolId });
     new CfnOutput(this, "TableName", { value: table.tableName });

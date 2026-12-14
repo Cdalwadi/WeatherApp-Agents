@@ -1,16 +1,20 @@
 import { useEffect, useState } from "react";
 import { currentToken, finishLoginIfReturning, logout, startLogin } from "./auth";
+import { hashParts } from "./format";
 import { Agents } from "./pages/Agents";
 import { Inbox } from "./pages/Inbox";
+import { Overview } from "./pages/Overview";
 import { Runs } from "./pages/Runs";
+import { Threads } from "./pages/Threads";
 import { SpendPage } from "./pages/Spend";
+import { Subreddits } from "./pages/Subreddits";
 
-const TABS = ["inbox", "agents", "runs", "spend"] as const;
+const TABS = ["overview", "inbox", "threads", "subreddits", "agents", "runs", "spend"] as const;
 type Tab = (typeof TABS)[number];
 
 function tabFromHash(): Tab {
-  const h = window.location.hash.replace("#", "") as Tab;
-  return TABS.includes(h) ? h : "inbox";
+  const h = hashParts()[0] as Tab;
+  return TABS.includes(h) ? h : "overview";
 }
 
 export function App() {
@@ -42,7 +46,10 @@ export function App() {
         <button className="link" onClick={() => void logout()}>Sign out</button>
       </header>
       <main>
+        {tab === "overview" && <Overview />}
         {tab === "inbox" && <Inbox />}
+        {tab === "threads" && <Threads />}
+        {tab === "subreddits" && <Subreddits />}
         {tab === "agents" && <Agents />}
         {tab === "runs" && <Runs />}
         {tab === "spend" && <SpendPage />}

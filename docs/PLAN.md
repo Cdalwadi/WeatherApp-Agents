@@ -42,12 +42,25 @@ packages/runner  packages/api  packages/web  infra/  cli/  .claude/skills/
   sign-in uses Cognito's hosted page (it handles the password and the MFA setup); the weather-moment agent runs a code
   precheck on the NWS alerts API and skips the model entirely on quiet days; GitHub OIDC deploys are not set up (there is no
   remote yet), so the first deploys are `npm run deploy` from a laptop; the Batch API and Bedrock are not used.
-- **Phase 2 (after launch)**: Reddit listening, analytics (Instagram Graph API insights; manual TikTok numbers at first),
-  App Store review-reply agent (App Store Connect API).
+- **Phase 2a (built 2026-12-14, not deployed)**: the `reddit-reply` agent. Deviations from the Reddit plan: (1) intake is a
+  person pasting the thread link and text (GUI Threads page) or `cli/add-thread.mjs` / `POST /ingest/threads`, not email: the
+  free keyword-alert services send email only, and receiving email needs a domain you own and an SES receipt rule set, which is
+  account-wide; (2) triage and drafting are one Sonnet call per run (the model drafts or skips each thread), with the cheap
+  parts done in code before it: unlisted subreddit, week-old thread, daily cap and one-per-subreddit are skipped for $0;
+  (3) code enforces the reply rules (disclosure, no link or mention where the subreddit's rules are unread or stale, no
+  usernames, emoji, hashtags) and re-checks when a draft is edited. Threads are kept 30 days, usernames removed on the way in.
+  Also built on 2026-12-14: the subreddit rules and the agents' input limits are editable in the GUI (stored in DynamoDB; the
+  file in git only seeds the first list), an Overview page, one-off run options, direct links from drafts to threads (and a
+  one-click "open thread and copy reply"), and the site at `weatherpointagents.trieasapps.com` (certificate, alias and DNS
+  records made by the stack in the existing Route 53 zone). **Finding threads is still manual**: there is no discovery without
+  Reddit data access, so the thread link in a draft is one you pasted.
+- **Phase 2b (after launch)**: analytics (Instagram Graph API insights; manual TikTok numbers at first), App Store
+  review-reply agent (App Store Connect API).
 
 ## Open decisions
-1. **Reddit data access** (biggest risk; not built in Phase 1, decide before Phase 2): verify the current API terms for commercial apps before building. Fallbacks: public
-   RSS search feeds, or F5Bot keyword emails forwarded into the Lambda.
+1. **Reddit data access**: **not used.** Secondary sources (not Reddit's own pages) say new API clients need approval and
+   commercial use needs a contract, so Phase 2a has the owner paste threads in. If Reddit approves an application for read-only
+   monitoring, a fetcher can feed the same Threads list; nothing else changes.
 2. Anthropic API key vs Bedrock: **API key chosen** for Phase 1 (SSM SecureString).
 3. Custom domain or the default CloudFront URL: **default CloudFront URL** for now.
 4. Monthly spend cap: **$10** default, editable in the GUI.

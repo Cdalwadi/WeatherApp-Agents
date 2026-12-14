@@ -34,7 +34,7 @@ export function parseDraft(markdown, filename) {
 
 function agentFromName(rest) {
   // "video-script-sticky-air" -> "video-script"; the known agents are checked longest first.
-  const known = ["video-script", "weather-moment", "reddit-listening"];
+  const known = ["video-script", "weather-moment", "reddit-reply"];
   return known.find((k) => rest === k || rest.startsWith(`${k}-`)) ?? "";
 }
 

@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import { Content, assertSafeName, effectiveConfig } from "./content.js";
 import type { AgentConfig } from "./types.js";
-import { checkDraftText } from "./guardrail.js";
+import { InputError, sanitizeInputs } from "./inputs.js";
+import { ThreadError, effectiveRule, effectiveRules, guardrailForDraft, loadRules, newThread, sanitizeRules } from "./reddit.js";
 import { saveDraft } from "./runner.js";
 import { monthKey, type Store } from "./store.js";
-import { ALLOWED_MODELS, DEFAULT_SETTINGS, type AgentState, type Draft, type DraftStatus } from "./types.js";
+import { ALLOWED_MODELS, DEFAULT_SETTINGS, type AgentState, type Draft, type DraftStatus, type Thread } from "./types.js";
 
 export interface Scheduler {
   /** undefined when the agent has no schedule in this deployment. */
@@ -67,7 +68,7 @@ export function createApiHandler(deps: ApiDeps) {
     return {
       name, description: cfg.description, enabled: cfg.enabled, schedule: cfg.schedule, scheduleTimezone: cfg.scheduleTimezone,
       model: cfg.model, monthlyBudgetUsd: cfg.monthlyBudgetUsd, extraInstructions: state?.extraInstructions ?? "",
-      precheck: cfg.precheck ?? null, notes: cfg.notes ?? "", scheduleState: (await deps.scheduler.getState(name)) ?? null,
+      precheck: cfg.precheck ?? null, notes: cfg.notes ?? "", inputs: visibleInputs(cfg.inputs), scheduleState: (await deps.scheduler.getState(name)) ?? null,
       spendUsd: spend[name] ?? 0,
       lastRun: lastRun ? { id: lastRun.id, status: lastRun.status, startedAt: lastRun.startedAt, message: lastRun.message, costUsd: lastRun.costUsd } : null,
     };
@@ -77,15 +78,34 @@ export function createApiHandler(deps: ApiDeps) {
     const parts = path.split("/").filter(Boolean);
     const [a, b, c] = parts;
 
-    if (method === "POST" && a === "ingest" && b === "drafts") {
+    if (method === "POST" && a === "ingest" && (b === "drafts" || b === "threads")) {
       const expected = await deps.ingestKey();
       const given = headers["x-api-key"] ?? "";
       if (!expected || given.length !== expected.length || !timingSafeEqual(Buffer.from(given), Buffer.from(expected))) {
         throw new HttpError(401, "Unauthorized");
       }
+      if (b === "threads") return addThread(body, "ingest");
       const agent = knownAgent(String(body?.agent ?? "")).name;
-      return { draft: await saveDraft(deps.store, now, agent, undefined, body, "local") };
+      return { draft: await saveDraft(deps.store, now, agent, undefined, body, "local", { content: deps.content }) };
     }
+
+    if (a === "subreddits" && !b && method === "GET") return subredditsView();
+    if (a === "subreddits" && !b && method === "PUT") {
+      let rules;
+      try { rules = sanitizeRules(body?.subreddits, now()); } catch (e) {
+        if (e instanceof ThreadError) throw new HttpError(400, e.message);
+        throw e;
+      }
+      await deps.store.putSubreddits(rules);
+      return subredditsView();
+    }
+
+    if (a === "threads" && !b && method === "POST") return addThread(body, "paste");
+    if (a === "threads" && !b && method === "GET") {
+      const threads = await deps.store.listThreads(100);
+      return { threads: query.status ? threads.filter((t) => t.status === query.status) : threads };
+    }
+    if (a === "threads" && b && method === "PUT") return updateThread(b, body);
 
     if (method === "GET" && a === "agents" && !b) {
       const spend = (await deps.store.getSpend(monthKey(now()))).byAgent;
@@ -94,8 +114,7 @@ export function createApiHandler(deps: ApiDeps) {
     if (a === "agents" && b && !c && method === "PUT") return updateAgent(b, body);
     if (a === "agents" && b && c === "run" && method === "POST") {
       knownAgent(b);
-      const inputs = body?.inputs && typeof body.inputs === "object" ? body.inputs : {};
-      await deps.invoker.runNow(b, inputs);
+      await deps.invoker.runNow(b, asInputs(body?.inputs, true));
       return { started: true };
     }
 
@@ -136,6 +155,12 @@ export function createApiHandler(deps: ApiDeps) {
     }
     if (body?.monthlyBudgetUsd !== undefined) state.monthlyBudgetUsd = number(body.monthlyBudgetUsd, 0, 100, "monthlyBudgetUsd");
     if (body?.extraInstructions !== undefined) state.extraInstructions = String(body.extraInstructions).slice(0, 4000);
+    if (body?.inputs !== undefined) {
+      const known = knownAgent(name).inputs;
+      const given = asInputs(body.inputs, false);
+      for (const k of Object.keys(given)) if (!(k in known)) throw new HttpError(400, `${name} has no "${k}" input`);
+      state.inputs = { ...(state.inputs ?? {}), ...given };
+    }
     if (body?.schedule !== undefined) {
       if (typeof body.schedule !== "string" || !/^(cron|rate)\([^()]{3,80}\)$/.test(body.schedule)) throw new HttpError(400, "Schedule must be cron(...) or rate(...)");
       state.schedule = body.schedule;
@@ -153,13 +178,50 @@ export function createApiHandler(deps: ApiDeps) {
     return { agent: await agentView(name, spend) };
   }
 
+  async function subredditsView() {
+    const saved = await deps.store.getSubreddits();
+    const rules = saved ?? loadRules(deps.content);
+    const at = now();
+    const subreddits = Object.entries(rules).sort(([x], [y]) => x.localeCompare(y)).map(([name, r]) => {
+      const e = effectiveRule(rules, name, at);
+      const trustedUntil = r.checkedOn ? new Date(Date.parse(r.checkedOn) + 90 * 86_400_000).toISOString().slice(0, 10) : null;
+      return { name, mention: r.mention, links: r.links, checkedOn: r.checkedOn, notes: r.notes ?? "", verified: e.verified, trustedUntil };
+    });
+    return { subreddits, source: saved ? "saved" : "file" };
+  }
+
+  async function addThread(body: any, source: Thread["source"]) {
+    let thread: Thread;
+    try {
+      thread = newThread(body ?? {}, source, now());
+    } catch (e) {
+      if (e instanceof ThreadError) throw new HttpError(400, e.message);
+      throw e;
+    }
+    const existing = await deps.store.getThread(thread.id);
+    if (existing) return { thread: existing, duplicate: true };
+    await deps.store.putThread(thread);
+    return { thread, duplicate: false };
+  }
+
+  async function updateThread(id: string, body: any) {
+    if (!/^[a-z0-9]{3,10}$/.test(id)) throw new HttpError(400, "Bad thread id");
+    const thread = must(await deps.store.getThread(id), "Thread not found");
+    // A person can dismiss a thread or put it back in the queue; the runner owns the other two states.
+    if (body?.status !== "dismissed" && body?.status !== "new") throw new HttpError(400, "Status must be dismissed or new");
+    const next: Thread = { ...thread, status: body.status, updatedAt: now().toISOString() };
+    if (body.status === "new") { next.attempts = 0; next.note = undefined; }
+    await deps.store.putThread(next);
+    return { thread: next };
+  }
+
   async function updateDraft(id: string, body: any) {
     const draft = must(await deps.store.getDraft(id), "Draft not found");
     const next: Draft = { ...draft, updatedAt: now().toISOString() };
     if (body?.title !== undefined) next.title = String(body.title).trim().slice(0, 300) || draft.title;
     if (body?.body !== undefined) {
       next.body = String(body.body).slice(0, 20000);
-      next.guardrail = checkDraftText(`${next.title}\n${next.body}`);
+      next.guardrail = guardrailForDraft(next, await effectiveRules(deps.store, deps.content), now());
     }
     if (body?.status !== undefined) {
       if (!STATUSES.includes(body.status)) throw new HttpError(400, "Bad status");
@@ -194,6 +256,24 @@ export function createApiHandler(deps: ApiDeps) {
       return json(500, { error: "Internal error" });
     }
   };
+}
+
+function asInputs(raw: unknown, oneOff: boolean): Record<string, number | string> {
+  try {
+    return sanitizeInputs(raw, oneOff);
+  } catch (e) {
+    if (e instanceof InputError) throw new HttpError(400, e.message);
+    throw e;
+  }
+}
+
+/** The inputs a person can see and change: everything the agent's config carries except its file lists. */
+function visibleInputs(inputs: Record<string, unknown>): Record<string, number | string> {
+  const out: Record<string, number | string> = {};
+  for (const [k, v] of Object.entries(inputs)) {
+    if (k !== "files" && k !== "template" && (typeof v === "number" || typeof v === "string")) out[k] = v;
+  }
+  return out;
 }
 
 function must<T>(v: T | undefined, message: string): T {

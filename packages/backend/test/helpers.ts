@@ -53,3 +53,33 @@ export const goodDraft = {
   slug: "sticky-air", title: "Sticky air is a setting, not a mood", platform: "tiktok-reels",
   body: "---\nstatus: draft\n---\nA calm script about sticky air.",
 };
+
+/** A content root with the reddit-reply agent and a rules file: r/weather read recently (may mention when asked), r/iosapps never read. */
+export function makeRedditContent(): Content {
+  const root = mkdtempSync(join(tmpdir(), "wpm-reddit-"));
+  mkdirSync(join(root, "agents", "reddit-reply"), { recursive: true });
+  mkdirSync(join(root, "brand"), { recursive: true });
+  mkdirSync(join(root, "queue"), { recursive: true });
+  writeFileSync(join(root, "agents", "reddit-reply", "agent.md"), "# Agent: reddit-reply\nDraft replies.");
+  writeFileSync(join(root, "agents", "reddit-reply", "config.json"), JSON.stringify({
+    description: "reddit", enabled: true, schedule: "cron(0 10 * * ? *)", model: "claude-sonnet-5-5", monthlyBudgetUsd: 2,
+    precheck: "pending-threads",
+    inputs: { template: "queue/_TEMPLATE-reddit.md", maxThreadsPerRun: 5, maxDraftsPerDay: 3, files: ["product-facts.md", "brand/reddit-subreddits.json"] },
+  }));
+  writeFileSync(join(root, "product-facts.md"), "facts");
+  writeFileSync(join(root, "brand", "claims.md"), "claims");
+  writeFileSync(join(root, "brand", "reddit-subreddits.json"), JSON.stringify({
+    subreddits: {
+      weather: { mention: "when-asked", links: false, checkedOn: "2026-12-01" },
+      iosapps: { mention: "when-relevant", links: true, checkedOn: null },
+      applewatch: { mention: "when-relevant", links: true, checkedOn: "2026-12-10", notes: "weekly thread only" },
+    },
+  }));
+  writeFileSync(join(root, "queue", "_TEMPLATE-reddit.md"), "reddit template");
+  return new Content(root);
+}
+
+export const redditReply = (mention = true) =>
+  `---\nagent: reddit-reply\nplatform: reddit\nsubreddit: weather\nstatus: draft\n---\n\n## Why this thread\nThey asked for an app.\n\n## Reply\n${
+    mention ? "Wind alerts you set yourself help on days like that. I make WeatherPoint, so I'm biased, but it lets you pick the gust speed." : "Check the gust forecast and set a threshold you care about."
+  }\n\n## Claims check\n| a | b |\n`;

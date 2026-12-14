@@ -1,6 +1,6 @@
 import { DynamoDBClient } from "@aws-sdk/client-dynamodb";
 import { DynamoDBDocumentClient, GetCommand, PutCommand, QueryCommand, UpdateCommand } from "@aws-sdk/lib-dynamodb";
-import { DEFAULT_SETTINGS, type AgentState, type Draft, type Run, type Settings } from "./types.js";
+import { DEFAULT_SETTINGS, type AgentState, type Draft, type Run, type Settings, type SubredditRule, type Thread } from "./types.js";
 
 export interface Store {
   getSettings(): Promise<Settings>;
@@ -15,6 +15,13 @@ export interface Store {
   getRun(id: string): Promise<Run | undefined>;
   /** Newest first. */
   listRuns(limit?: number): Promise<Run[]>;
+  /** undefined until the owner first saves the list in the GUI; then the file in git is only a seed. */
+  getSubreddits(): Promise<Record<string, SubredditRule> | undefined>;
+  putSubreddits(r: Record<string, SubredditRule>): Promise<void>;
+  putThread(t: Thread): Promise<void>;
+  getThread(id: string): Promise<Thread | undefined>;
+  /** Newest first. */
+  listThreads(limit?: number): Promise<Thread[]>;
   /** Money is counted in micro-dollars so the counters can be atomic integers. */
   addSpend(month: string, agent: string, usd: number): Promise<void>;
   getSpend(month: string): Promise<{ totalUsd: number; byAgent: Record<string, number> }>;
@@ -32,6 +39,8 @@ export class MemoryStore implements Store {
   agents = new Map<string, AgentState>();
   drafts = new Map<string, Draft>();
   runs = new Map<string, Run>();
+  threads = new Map<string, Thread>();
+  subreddits: Record<string, SubredditRule> | undefined;
   spend = new Map<string, Map<string, number>>();
 
   async getSettings() { return { ...this.settings }; }
@@ -47,6 +56,13 @@ export class MemoryStore implements Store {
   async getRun(id: string) { return this.runs.get(id); }
   async listRuns(limit = 100) {
     return [...this.runs.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt)).slice(0, limit);
+  }
+  async getSubreddits() { return this.subreddits ? { ...this.subreddits } : undefined; }
+  async putSubreddits(r: Record<string, SubredditRule>) { this.subreddits = { ...r }; }
+  async putThread(t: Thread) { this.threads.set(t.id, { ...t }); }
+  async getThread(id: string) { return this.threads.get(id); }
+  async listThreads(limit = 100) {
+    return [...this.threads.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, limit);
   }
   async addSpend(month: string, agent: string, usd: number) {
     const m = this.spend.get(month) ?? new Map<string, number>();
@@ -68,6 +84,8 @@ export class MemoryStore implements Store {
  *   AGENT#<name> / STATE                 the GUI's operational settings for an agent
  *   DRAFT#<id> / DRAFT   (gsi1 DRAFTS)   drafts, newest first through the index
  *   RUN#<id> / RUN       (gsi1 RUNS)     runs, kept 90 days (ttl)
+ *   SETTINGS#reddit / SUBREDDITS         the reddit-reply agent's per-subreddit rules, edited in the GUI
+ *   THREAD#<id> / THREAD (gsi1 THREADS)  Reddit threads handed in by hand, kept 30 days (ttl)
  *   SPEND#<yyyy-mm> / AGENT#<name>       atomic micro-dollar counters
  */
 export class DynamoStore implements Store {
@@ -108,6 +126,15 @@ export class DynamoStore implements Store {
   }
   getRun(id: string) { return this.get<Run>(`RUN#${id}`, "RUN"); }
   listRuns(limit = 100) { return this.newest<Run>("RUNS", limit); }
+
+  getSubreddits() { return this.get<Record<string, SubredditRule>>("SETTINGS#reddit", "SUBREDDITS"); }
+  async putSubreddits(r: Record<string, SubredditRule>) { await this.put("SETTINGS#reddit", "SUBREDDITS", r); }
+  async putThread(t: Thread) {
+    const ttl = Math.floor(Date.parse(t.createdAt) / 1000) + 30 * 86400;
+    await this.put(`THREAD#${t.id}`, "THREAD", t, { gsi1pk: "THREADS", gsi1sk: `${t.createdAt}#${t.id}`, ttl });
+  }
+  getThread(id: string) { return this.get<Thread>(`THREAD#${id}`, "THREAD"); }
+  listThreads(limit = 100) { return this.newest<Thread>("THREADS", limit); }
 
   async addSpend(month: string, agent: string, usd: number) {
     await this.doc.send(new UpdateCommand({

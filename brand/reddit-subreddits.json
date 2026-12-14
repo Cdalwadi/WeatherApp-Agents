@@ -1,0 +1,9 @@
+{
+  "_help": "The STARTING list of subreddits the reddit-reply agent may draft for; once you save the list on the Subreddits page of the GUI, the GUI's list is used and this file is ignored. A thread in a subreddit that is not listed is skipped. Read the subreddit's own rules and sidebar yourself, then set checkedOn to that day (YYYY-MM-DD). Until you do, or after 90 days, the system treats the subreddit as: do not mention the app, no links. mention: never | when-asked | when-relevant. links: true only if its rules allow a link in a comment. Rules change; re-read them.",
+  "subreddits": {
+    "weather": { "mention": "never", "links": false, "checkedOn": null, "notes": "" },
+    "iosapps": { "mention": "never", "links": false, "checkedOn": null, "notes": "" },
+    "applewatch": { "mention": "never", "links": false, "checkedOn": null, "notes": "" },
+    "sideproject": { "mention": "never", "links": false, "checkedOn": null, "notes": "" }
+  }
+}

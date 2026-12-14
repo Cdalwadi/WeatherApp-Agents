@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { api, type Draft } from "../api";
-import { when } from "../format";
+import { hashParts, replyText, threadLink, when } from "../format";
 import { useLoad } from "../useLoad";
 
 const FILTERS: Draft["status"][] = ["draft", "approved", "posted", "rejected"];
@@ -12,6 +12,18 @@ export function Inbox() {
   const list = useMemo(() => (data ?? []).filter((d) => d.status === filter), [data, filter]);
   const counts = useMemo(() => Object.fromEntries(FILTERS.map((f) => [f, (data ?? []).filter((d) => d.status === f).length])), [data]);
   const selected = list.find((d) => d.id === selectedId) ?? list[0];
+
+  // #inbox/<draft id> opens that draft, on whichever status tab it is in.
+  useEffect(() => {
+    const open = () => {
+      const id = hashParts()[1];
+      const found = id ? (data ?? []).find((d) => d.id === id) : undefined;
+      if (found) { setFilter(found.status); setSelectedId(found.id); }
+    };
+    open();
+    window.addEventListener("hashchange", open);
+    return () => window.removeEventListener("hashchange", open);
+  }, [data]);
 
   return (
     <div className="split">
@@ -67,10 +79,30 @@ function Editor({ draft, onSaved }: { draft: Draft; onSaved: () => void }) {
     setMsg("Copied the full draft.");
   }
 
+  const reply = draft.platform === "reddit" ? replyText(body) : "";
+  const thread = threadLink(draft);
+  function openAndCopy() {
+    // Both in the click itself, so the browser allows the new tab and the clipboard write.
+    window.open(thread, "_blank", "noopener,noreferrer");
+    void navigator.clipboard.writeText(reply).then(
+      () => setMsg("Reply copied and the thread is open. Paste it into the comment box, check the subreddit's rules, and post it yourself."),
+      () => setMsg("The thread is open, but the browser would not copy the reply: use “Copy reply only”."),
+    );
+  }
+  async function copyReply() {
+    await navigator.clipboard.writeText(reply);
+    setMsg("Copied the reply. Post it yourself, from your own account.");
+  }
+
   return (
     <div>
       <input className="titleInput" value={title} onChange={(e) => setTitle(e.target.value)} aria-label="Title" />
       <p className="meta">{draft.id} · {draft.status}{draft.postedUrl ? ` · ${draft.postedUrl}` : ""}</p>
+      {thread && (
+        <p className="meta">
+          Thread: <a href={thread} target="_blank" rel="noopener noreferrer">{draft.thread ? `r/${draft.thread.subreddit} — ${draft.thread.title}` : thread}</a>
+        </p>
+      )}
       {draft.guardrail && !draft.guardrail.ok && (
         <div className="warn">
           <strong>Claims check flagged this draft</strong>
@@ -78,9 +110,16 @@ function Editor({ draft, onSaved }: { draft: Draft; onSaved: () => void }) {
         </div>
       )}
       <textarea value={body} onChange={(e) => setBody(e.target.value)} rows={26} spellCheck aria-label="Draft" />
+      {thread && reply && (
+        <div className="actions">
+          <button className="primary" disabled={dirty} onClick={openAndCopy}>Open thread and copy reply</button>
+          <span className="hint">{dirty ? "Save your edits first." : "Opens Reddit in a new tab and copies the reply. You post it."}</span>
+        </div>
+      )}
       <div className="actions">
         <button disabled={busy || !dirty} onClick={() => void act({ title, body }, "Saved. The claims check ran again.")}>Save edits</button>
         <button disabled={busy} onClick={() => void copy()}>Copy</button>
+        {reply && <button disabled={busy || dirty} onClick={() => void copyReply()}>Copy reply only</button>}
         {draft.status !== "approved" && <button disabled={busy || dirty} onClick={() => void act({ status: "approved" }, "Approved.")}>Approve</button>}
         {draft.status !== "rejected" && <button disabled={busy || dirty} onClick={() => void act({ status: "rejected" }, "Rejected.")}>Reject</button>}
         {draft.status !== "draft" && <button disabled={busy} onClick={() => void act({ status: "draft" }, "Moved back to drafts.")}>Back to draft</button>}

@@ -1,0 +1,19 @@
+{
+  "name": "reddit-reply",
+  "description": "Drafts honest, disclosed replies to Reddit threads you paste in, where WeatherPoint genuinely helps. You post them yourself.",
+  "enabled": false,
+  "schedule": "cron(0 10 * * ? *)",
+  "scheduleTimezone": "America/New_York",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "maxOutputTokens": 8000,
+  "monthlyBudgetUsd": 2,
+  "precheck": "pending-threads",
+  "inputs": {
+    "template": "queue/_TEMPLATE-reddit.md",
+    "maxThreadsPerRun": 5,
+    "maxDraftsPerDay": 3,
+    "files": ["product-facts.md", "brand/voice.md", "brand/claims.md", "brand/platforms.md"]
+  },
+  "notes": "Cloud: paste threads on the Threads page, then Run now (or wait for the daily run). With no new threads the run is skipped and costs nothing. Local: /run-agent reddit-reply with the thread text pasted."
+}
