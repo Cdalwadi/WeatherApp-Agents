@@ -57,7 +57,7 @@ export function Subreddits() {
       <p className="muted">
         The reddit-reply agent only drafts for subreddits listed here. Read a subreddit's own rules and sidebar yourself, then set the
         day you read them: until you do (and again after 90 days), the app is not mentioned and no link is used there. Only set a
-        mention or link option the rules actually allow. A thread in a subreddit that is not listed is skipped.
+        mention or link option the rules actually allow. A thread in a subreddit that is not listed is skipped. <a href="#instructions/reddit">How this works</a>.
       </p>
       {error && <p className="error">{error}</p>}
       {loading && !data && <p className="muted">Loading…</p>}

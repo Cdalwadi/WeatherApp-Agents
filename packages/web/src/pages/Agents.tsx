@@ -18,7 +18,7 @@ export function Agents() {
   return (
     <div>
       <h2>Agents</h2>
-      <p className="muted">Switching an agent on turns on its EventBridge schedule. A run you start by hand works even while it is off.</p>
+      <p className="muted">Switching an agent on turns on its EventBridge schedule. A run you start by hand works even while it is off. <a href="#instructions/agents">How these settings work</a>.</p>
       {error && <p className="error">{error}</p>}
       {loading && !data && <p className="muted">Loading…</p>}
       {(data ?? []).map((a) => (

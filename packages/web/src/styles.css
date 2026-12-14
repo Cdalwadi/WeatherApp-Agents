@@ -48,3 +48,9 @@ pre { background:var(--bg); padding:12px; border-radius:8px; overflow:auto; font
 .stat:hover { border-color:var(--blue); } .stat .big { margin:0; }
 button.primary { background:var(--blue); color:#fff; border-color:var(--blue); }
 a { color:var(--blue); }
+.tabLink { padding:6px 12px; border-radius:6px; border:1px solid var(--line); background:var(--card); color:var(--ink); text-decoration:none; }
+.tabLink:hover { border-color:var(--blue); } .tabLink.on { background:var(--blue); color:#fff; border-color:var(--blue); }
+.guide { max-width:820px; line-height:1.55; }
+.guide h3 { margin:20px 0 6px; font-size:16px; } .guide h3:first-child { margin-top:0; }
+.guide ol, .guide ul { padding-left:22px; margin:6px 0; } .guide li { margin:4px 0; }
+.guide code { background:var(--bg); padding:1px 5px; border-radius:4px; font-size:13px; }

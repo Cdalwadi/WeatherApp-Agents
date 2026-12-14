@@ -58,7 +58,7 @@ export function Threads() {
       <p className="muted">
         Paste a thread you think is worth answering. The system never reads Reddit itself: you paste the link and the text, the
         agent decides whether a reply would help, and drafts land in the Inbox for you to edit and post from your own account.
-        Only subreddits on the <a href="#subreddits">Subreddits</a> page are drafted for. Threads are deleted after 30 days.
+        Only subreddits on the <a href="#subreddits">Subreddits</a> page are drafted for. Threads are deleted after 30 days. <a href="#instructions/reddit">How this works</a>.
       </p>
       <article className="card">
         <label>Thread link

@@ -80,6 +80,8 @@ everything is deleted after 30 days. Usernames are removed from pasted text befo
   Update that file if prices change; an unknown model is billed at the dearest known rate.
 
 ## What the GUI can change
+(The **Instructions** page in the GUI has a tab for each agent and feature, with how it works and a how-to guide. Keep it in step with the pages and agents: it is `packages/web/src/pages/Instructions.tsx`.)
+
 - **Overview**: drafts to review, replies ready to post, threads waiting, spend, each agent's last run, **Run now**.
 - **Inbox / Threads**: read, edit, approve and mark drafts; paste threads in.
 - **Subreddits**: the Reddit list above.

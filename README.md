@@ -18,7 +18,7 @@ performance.md              what was posted and how it did (feeds the analytics 
 docs/PLAN.md                the full plan and tech solution (cloud runner, GUI, cost)
 docs/DEPLOY.md              first deploy, secrets, first sign-in, switching agents on
 packages/backend            runner Lambda, API Lambda, DynamoDB store, claims check (tests: npm test)
-packages/web                the GUI: Overview, Inbox, Threads, Subreddits, Agents, Runs, Spend (React + Vite)
+packages/web                the GUI: Overview, Inbox, Threads, Subreddits, Agents, Runs, Spend, Settings, Instructions (React + Vite)
 infra                       AWS CDK stack (DynamoDB, Lambdas, EventBridge Scheduler, HTTP API, Cognito, S3 + CloudFront)
 cli/publish-draft.mjs       send a locally written draft to the cloud Inbox
 cli/add-thread.mjs          hand a Reddit thread (link + pasted text) to the cloud Threads list

@@ -3,6 +3,7 @@ import { currentToken, finishLoginIfReturning, logout, startLogin } from "./auth
 import { hashParts } from "./format";
 import { Agents } from "./pages/Agents";
 import { Inbox } from "./pages/Inbox";
+import { Instructions } from "./pages/Instructions";
 import { Overview } from "./pages/Overview";
 import { Runs } from "./pages/Runs";
 import { Settings } from "./pages/Settings";
@@ -10,7 +11,7 @@ import { Threads } from "./pages/Threads";
 import { SpendPage } from "./pages/Spend";
 import { Subreddits } from "./pages/Subreddits";
 
-const TABS = ["overview", "inbox", "threads", "subreddits", "agents", "runs", "spend", "settings"] as const;
+const TABS = ["overview", "inbox", "threads", "subreddits", "agents", "runs", "spend", "settings", "instructions"] as const;
 type Tab = (typeof TABS)[number];
 
 function tabFromHash(): Tab {
@@ -55,6 +56,7 @@ export function App() {
         {tab === "runs" && <Runs />}
         {tab === "spend" && <SpendPage />}
         {tab === "settings" && <Settings />}
+        {tab === "instructions" && <Instructions />}
       </main>
     </>
   );
