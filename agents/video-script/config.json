@@ -1,0 +1,16 @@
+{
+  "name": "video-script",
+  "description": "Drafts 15-30 second TikTok/Reels scripts with hooks, shot lists and a claims check.",
+  "enabled": false,
+  "schedule": "cron(0 14 ? * MON,THU *)",
+  "model": "claude-sonnet-5-5",
+  "maxOutputTokens": 4000,
+  "monthlyBudgetUsd": 3,
+  "inputs": {
+    "count": 3,
+    "platform": "both",
+    "files": ["product-facts.md", "brand/voice.md", "brand/claims.md", "brand/platforms.md", "performance.md"]
+  },
+  "outputs": { "dir": "queue", "template": "queue/_TEMPLATE.md", "status": "draft" },
+  "notes": "Cloud schedule is for Phase 1; locally run it with /run-agent video-script."
+}

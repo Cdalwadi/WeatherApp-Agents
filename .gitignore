@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+cdk.out/
+dist/
+.DS_Store
+.claude/settings.local.json
+# raw footage and exports stay local
+media/

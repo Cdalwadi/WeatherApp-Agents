@@ -1,0 +1,20 @@
+---
+name: run-agent
+description: Run one of this repo's marketing agents locally (for example /run-agent video-script count=3). Reads the agent's prompt and the brand and product files, then writes drafts to queue/. Use when the user asks to run, try or generate with a named agent.
+---
+
+# Run a marketing agent locally
+
+Arguments: the agent name first, then optional `key=value` pairs (for example `count=2 feature=route-weather platform=tiktok`).
+
+1. Read `agents/<name>/agent.md` and `agents/<name>/config.json`. If the agent does not exist, list the folders in `agents/`
+   and stop.
+2. Read every file the agent's prompt tells it to read (at least `product-facts.md`, `brand/`, `performance.md`, and the
+   existing `queue/` file names).
+3. Follow the agent's prompt exactly, using the key=value pairs as its inputs and the config's defaults for the rest.
+4. Write each draft as a new file in `queue/` named `YYYY-MM-DD-<agent>-<slug>.md` using `queue/_TEMPLATE.md`, `status: draft`.
+   Never overwrite an existing file.
+5. Never post, schedule, comment or contact anyone. Never use a personal name or real user data.
+6. Finish with the list of files written, each one's best hook or headline, and what you were unsure about.
+
+If `config.json` says `"enabled": false`, that only controls the future cloud schedule; local runs are always allowed.
