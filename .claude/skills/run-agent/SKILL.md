@@ -18,3 +18,7 @@ Arguments: the agent name first, then optional `key=value` pairs (for example `c
 6. Finish with the list of files written, each one's best hook or headline, and what you were unsure about.
 
 If `config.json` says `"enabled": false`, that only controls the future cloud schedule; local runs are always allowed.
+
+## Optional: send a draft to the cloud Inbox
+If the user asks, and `MARKETING_API_URL` and `MARKETING_INGEST_KEY` are set, publish a finished draft with
+`node cli/publish-draft.mjs queue/<file>.md`. It only creates a draft in the Inbox; never post anything.

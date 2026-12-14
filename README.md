@@ -16,6 +16,11 @@ product-facts.md            what the app is, does and does not do (agents read t
 queue/                      drafts waiting for review (one file per draft)
 performance.md              what was posted and how it did (feeds the analytics agent)
 docs/PLAN.md                the full plan and tech solution (cloud runner, GUI, cost)
+docs/DEPLOY.md              first deploy, secrets, first sign-in, switching agents on
+packages/backend            runner Lambda, API Lambda, DynamoDB store, claims check (tests: npm test)
+packages/web                the GUI: Inbox, Agents, Runs, Spend (React + Vite)
+infra                       AWS CDK stack (DynamoDB, Lambdas, EventBridge Scheduler, HTTP API, Cognito, S3 + CloudFront)
+cli/publish-draft.mjs       send a locally written draft to the cloud Inbox
 ```
 
 ### Run an agent locally (Claude Code)
@@ -30,12 +35,28 @@ From this folder, in Claude Code:
 The skill reads the agent's prompt plus `brand/`, `product-facts.md` and `performance.md`, and writes drafts to
 `queue/`. Local runs use your Claude subscription, not API tokens.
 
+### Run in the cloud
+
+Built, not yet deployed. After the first deploy (`docs/DEPLOY.md`) every agent is **off**; you switch it on in the GUI,
+which turns its EventBridge schedule on. The runner calls the Claude API, saves drafts to the Inbox and checks each one
+against `brand/claims.md`. A global kill switch, a monthly cap and a per-agent budget stop spending.
+
+```
+npm install
+npm test            # backend tests, no AWS or API key needed
+npm run typecheck
+npm run synth       # builds the GUI and synthesizes the stack, no AWS account needed
+```
+
+To send a draft you wrote locally to the same Inbox: `node cli/publish-draft.mjs queue/<file>.md`
+(needs `MARKETING_API_URL` and `MARKETING_INGEST_KEY`, see `docs/DEPLOY.md`).
+
 ## Status
 
 | Phase | What | State |
 | --- | --- | --- |
 | 0 | Repo, brand, product facts, local video-script agent, launch script bank | **built 2026-12-14** |
-| 1 | AWS runner (Lambda + EventBridge), API, DynamoDB, GUI (Inbox, Agents, Runs, Spend) | planned, see `docs/PLAN.md` |
+| 1 | AWS runner (Lambda + EventBridge), API, DynamoDB, GUI (Inbox, Agents, Runs, Spend), weather-moment agent | **built 2026-12-14, not deployed**, see `docs/DEPLOY.md` |
 | 2 | Reddit listening, analytics and App Store review-reply agents | planned, after launch |
 
 ## Keeping product facts true

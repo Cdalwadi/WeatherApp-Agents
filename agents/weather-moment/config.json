@@ -1,0 +1,17 @@
+{
+  "name": "weather-moment",
+  "description": "Writes one timely post or short script when the National Weather Service shows a widespread wind, cold, heat or air-quality event that matches an app alert. Skips (and costs nothing) on quiet days.",
+  "enabled": false,
+  "schedule": "cron(0 8 * * ? *)",
+  "scheduleTimezone": "America/New_York",
+  "model": "claude-sonnet-5-5",
+  "effort": "medium",
+  "maxOutputTokens": 16000,
+  "monthlyBudgetUsd": 2,
+  "precheck": "nws-notable",
+  "inputs": {
+    "count": 1,
+    "files": ["product-facts.md", "brand/voice.md", "brand/claims.md", "brand/platforms.md", "performance.md"]
+  },
+  "notes": "The precheck calls api.weather.gov (free). Fewer than 8 qualifying alerts means no model call at all."
+}

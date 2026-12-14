@@ -1,0 +1,15 @@
+{
+  "name": "weatherpoint-marketing",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Marketing agents for WeatherPoint: runner, API, GUI and infrastructure. Agents draft; a person posts.",
+  "workspaces": ["packages/*", "infra"],
+  "scripts": {
+    "test": "npm test -w packages/backend",
+    "typecheck": "npm run typecheck -w packages/backend && npm run typecheck -w packages/web && npm run typecheck -w infra",
+    "build:web": "npm run build -w packages/web",
+    "synth": "npm run build:web && npm run synth -w infra",
+    "deploy": "npm run build:web && npm run deploy -w infra"
+  },
+  "engines": { "node": ">=22" }
+}
